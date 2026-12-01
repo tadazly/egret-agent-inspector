@@ -33,6 +33,10 @@ import tempfile
 import threading
 import time
 
+if __name__ == "__main__":
+    # MCP 宿主按 UTF-8 读取日志，Windows 重定向的 stderr 可能默认使用 GBK。
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+
 SERVER_NAME = "egret-agent-inspector"
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXTENSION_DIR = os.path.join(PLUGIN_ROOT, "extension")

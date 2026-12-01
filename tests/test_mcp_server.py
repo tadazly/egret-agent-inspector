@@ -221,7 +221,7 @@ class FakeExtension:
                            "Origin: chrome-extension://test\r\n\r\n").encode())
         head = await self.reader.readuntil(b"\r\n\r\n")
         assert b" 101 " in head, head
-        await self.send({"type": "hello", "extensionVersion": "0.0.1", "browser": "Test Browser"})
+        await self.send({"type": "hello", "extensionVersion": "0.0.1", "browser": "Test Browser", "userAgent": "测试浏览器"})
         self.task = asyncio.ensure_future(self.loop())
 
     async def send(self, obj):
@@ -409,12 +409,12 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.install_dir = os.path.join(self.tmp.name, "extension")
-        env = dict(os.environ, EGRET_MCP_PORT=str(PORT), EGRET_MCP_CONNECT_WAIT="2", PYTHONIOENCODING="utf-8",
+        env = dict(os.environ, EGRET_MCP_PORT=str(PORT), EGRET_MCP_CONNECT_WAIT="2", PYTHONIOENCODING="gbk",
                    EGRET_EXTENSION_DIR=self.install_dir, EGRET_NOTES_DIR=os.path.join(self.tmp.name, "notes"),
                    EGRET_OCR_PREWARM="0")
         self.proc = await asyncio.create_subprocess_exec(
             sys.executable, str(SERVER), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL, env=env, limit=2 ** 24)
+            stderr=asyncio.subprocess.PIPE, env=env, limit=2 ** 24)
         self.ids = 0
         init = await self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                              "clientInfo": {"name": "test", "version": "0"}})
@@ -584,6 +584,19 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(report["passed"], report)
             recent = [m for m, _ in ext.page_params if m in ("observe", "act")][-3:]
             self.assertEqual(recent, ["observe", "observe", "act"])
+        finally:
+            ext.task.cancel()
+            ext.writer.close()
+
+    async def test_chinese_handshake_log_is_utf8(self):
+        ext = FakeExtension()
+        await ext.connect()
+        try:
+            await asyncio.wait_for(self.proc.stderr.readuntil(b"extension connected: "), 5)
+            line = await asyncio.wait_for(self.proc.stderr.readline(), 5)
+            self.assertIn("测试浏览器", line.decode("utf-8"))
+            _, status = await self.call("egret_extension_status", {"waitSeconds": 2})
+            self.assertTrue(status["connected"])
         finally:
             ext.task.cancel()
             ext.writer.close()
