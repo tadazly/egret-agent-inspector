@@ -138,7 +138,8 @@ def check_python(errors):
 
 def check_node(errors):
     launcher = PLUGIN / "scripts" / "start_mcp.js"
-    page_agent = PLUGIN / "extension" / "mcp" / "pageAgent.js"
+    extension_files = ["mcp/pageAgent.js", "mcp/e3a.js", "mcp/bridge.js", "injectScripts.min.js",
+                       "contentScripts.min.js", "devtoolinit.js", "ipt/panel/scripts/Loader.js"]
     node = shutil.which("node")
     if not launcher.is_file():
         errors.append("scripts/start_mcp.js: missing")
@@ -146,8 +147,9 @@ def check_node(errors):
         errors.append("node: required to launch Codex MCP server")
     elif subprocess.run([node, "--check", str(launcher)], capture_output=True).returncode:
         errors.append("scripts/start_mcp.js: syntax error")
-    if node and subprocess.run([node, "--check", str(page_agent)], capture_output=True).returncode:
-        errors.append("extension/mcp/pageAgent.js: syntax error")
+    for name in extension_files:
+        if node and subprocess.run([node, "--check", str(PLUGIN / "extension" / name)], capture_output=True).returncode:
+            errors.append(f"extension/{name}: syntax error")
 
 
 def check_ocr(errors):

@@ -59,6 +59,7 @@ iframe{
 #profile {
     height: 60px;
     width: 400px;
+    max-width: 100%;
     text-align: right;
     white-space: nowrap;
     overflow: hidden;
@@ -70,6 +71,7 @@ iframe{
 }
 #fpsChart {
     margin-left:5px;
+    max-width: max(0px, 100% - 100px);
 }
 #control {
     position:static;
@@ -89,7 +91,9 @@ iframe{
 }
 .nodes {
     height:100%;
+    overflow-x:hidden;
     overflow-y:auto;
+    scrollbar-gutter:stable;
     width:100%;
     clear:both;
     padding:0;
@@ -116,14 +120,23 @@ iframe{
     white-space:nowrap;
     clear: both;
 }
-.display-object .icon{
-    cursor:pointer;
+/* 虚拟树每行固定 16px。只让文字列收缩，为展开图标、复选框和覆盖式滚动条留出位置。 */
+.display-object .parent {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) 14px;
+    align-items: center;
+    gap: 3px;
+    box-sizing: border-box;
+    height: 100%;
+    padding-right: 8px;
 }
-.display-object .icon::after{
-    content:" "
+.display-object .icon {
+    cursor: pointer;
+    text-align: center;
 }
-.display-object .icon::before{
-    content:" "
+.display-object .node {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .display-object.invisible {
     opacity:0.5;
@@ -146,6 +159,8 @@ iframe{
 }
 #txtSearchName{
     width:240px;
+    max-width:100%;
+    box-sizing:border-box;
     border-radius: 2px;
     border: none;
     height: 16px;
@@ -158,6 +173,8 @@ iframe{
 }
 #txtSearchProp{
     width:240px;
+    max-width:100%;
+    box-sizing:border-box;
     border-radius: 2px;
     border: none;
     height: 16px;
@@ -261,8 +278,9 @@ span.expand {
 
 input.toggle {
     margin: 0;
+    width: 14px;
     height: 14px;
-    float: right;
+    cursor: pointer;
 }
 
 .parent:hover{

@@ -61,8 +61,21 @@ function fixture() {
         calls.push(["page", method]); return { ok: true, result: "done" };
     } };
     ctx.window.__egretInspectorMcp = agent;
-    return { chrome, tab, doc, calls, agent, run: ctx.handleRequest, capture: ctx.captureTab, expire: () => idle() };
+    return { chrome, tab, doc, calls, agent, ctx, run: ctx.handleRequest, capture: ctx.captureTab, expire: () => idle() };
 }
+
+test("探测无 egret-player 的直绘界面，普通 Three 页面不误报", async () => {
+    const { ctx, tab, doc } = fixture();
+    doc.querySelector = () => null;
+    ctx.chrome.scripting.executeScript = async ({ func }) => [{ frameId: 7, result: func() }];
+    ctx.window.e3a = { mode: "direct", renderer: { domElement: {} } };
+    assert.equal(await ctx.probeFrames(tab.id), null);
+    ctx.window.e3a.screenCanvas = { root: {} };
+    assert.equal(await ctx.probeFrames(tab.id), 7);
+    delete ctx.window.e3a;
+    ctx.window.egret = { lifecycle: { stage: {} } };
+    assert.equal(await ctx.probeFrames(tab.id), 7);
+});
 
 test("导航保留用户的活动页签和窗口布局", async () => {
     const { run, calls, tab } = fixture();

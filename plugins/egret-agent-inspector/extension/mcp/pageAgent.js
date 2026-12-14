@@ -1,7 +1,7 @@
 // Egret Agent Inspector MCP 页面代理：由扩展通过 chrome.scripting.executeScript 注入到页面 MAIN world，
 // 为 MCP 工具提供显示对象查询、点击、等待等能力。所有返回值均为可 JSON 序列化的普通对象。
 (function (createErrorHooks) {
-    var VERSION = "1.7.68";
+    var VERSION = "1.7.69";
     // 标识「这一次页面加载」：扩展重载会重新注入页面代理，但游戏对象和 hash 都还在，不能算重载；
     // 挂在 window 上，重新注入沿用，只有页面真的重载才换新的
     var BOOT_ID = window.__egretInspectorBootId ||
@@ -34,15 +34,31 @@
         return window.egret;
     }
 
+    function directAdapter() {
+        var a = window.e3a;
+        return a && a.mode === "direct" ? a : null;
+    }
+
+    function worldPlane(o) {
+        return directAdapter() && window.__egretInspectorE3A?.locate(o);
+    }
+
+    function otherRoots(o) {
+        return directAdapter() && window.__egretInspectorE3A?.extraRoots(o);
+    }
+
     function getPlayer() {
         var el = document.querySelector(".egret-player");
         return el && el["egret-player"] || null;
     }
 
     function getStage() {
+        var adapter = directAdapter();
+        if (adapter && adapter.screenCanvas && adapter.screenCanvas.root) return adapter.screenCanvas.root;
         var player = getPlayer();
         if (player && player.stage) return player.stage;
         var eg = egretNs();
+        if (eg && eg.lifecycle && eg.lifecycle.stage) return eg.lifecycle.stage;
         if (eg && eg.MainContext && eg.MainContext.instance && eg.MainContext.instance.stage) return eg.MainContext.instance.stage;
         if (window.lark_stages && window.lark_stages.length) return window.lark_stages[0];
         return null;
@@ -55,6 +71,13 @@
     }
 
     function getCanvas() {
+        var adapter = directAdapter();
+        if (adapter) {
+            try {
+                var canvas = adapter.renderer.domElement;
+                if (canvas) return canvas;
+            } catch (e) {} // WebPlayer 创建前 renderer 尚不可用
+        }
         var player = getPlayer();
         if (player && player.canvas) return player.canvas;
         return document.querySelector(".egret-player canvas") || document.querySelector("canvas");
@@ -74,7 +97,7 @@
 
     function numChildren(o) {
         try {
-            return typeof o.numChildren === "number" ? o.numChildren : 0;
+            return (typeof o.numChildren === "number" ? o.numChildren : 0) + (otherRoots(o)?.length || 0);
         } catch (e) {
             return 0;
         }
@@ -82,6 +105,7 @@
 
     function childAt(o, i) {
         try {
+            if (i >= o.numChildren) return otherRoots(o)?.[i - o.numChildren] || null;
             return o.getChildAt(i);
         } catch (e) {
             return null;
@@ -235,9 +259,11 @@
     function effectiveVisible(o) {
         var stage = getStage();
         var cur = o;
+        var plane = worldPlane(o);
         while (cur) {
             if (cur === stage) return true;
             if (!cur.visible || cur.alpha === 0) return false;
+            if (plane && plane.plane.root === cur) return !!stageRect(o);
             cur = cur.parent;
         }
         return false;
@@ -337,6 +363,17 @@
     }
 
     function stageRect(o) {
+        var entry = worldPlane(o);
+        if (entry) {
+            // 不回退到地图的原始坐标，否则镜头移动后可能点中另一个目标。
+            try {
+                var points = window.__egretInspectorE3A.project(o, entry);
+                if (!points) return null;
+                var xs = points.map(p => p.x), ys = points.map(p => p.y);
+                var x = Math.min(...xs), y = Math.min(...ys);
+                return { x: round(x), y: round(y), width: round(Math.max(...xs) - x), height: round(Math.max(...ys) - y) };
+            } catch (e) { return null; }
+        }
         var stage = getStage();
         try {
             var r = o.getTransformedBounds(stage);
@@ -401,6 +438,8 @@
             } catch (e) {}
         });
         info.childCount = numChildren(o);
+        var plane = worldPlane(o);
+        if (plane) info.e3a = window.__egretInspectorE3A.info(plane);
         if (opts.bounds !== false) {
             var sr = stageRect(o);
             info.stageRect = sr;
@@ -447,7 +486,7 @@
         var stage = getStage();
         hashCache.forEach(function (_entry, key) {
             var o = cachedObject(key);
-            if (!o || (o !== stage && !o.stage)) hashCache.delete(key);
+            if (!o || (o !== stage && !o.stage && !worldPlane(o))) hashCache.delete(key);
         });
     }
 
@@ -472,7 +511,7 @@
         var stage = requireStage();
         var key = String(hash);
         var cached = cachedObject(key);
-        if (cached && (cached === stage || cached.stage)) return cached;
+        if (cached && (cached === stage || cached.stage || worldPlane(cached))) return cached;
         hashCache.delete(key);
         var found = null;
         walk(stage, function (o) {
@@ -2273,18 +2312,22 @@
 
     function hitTest(x, y) {
         var th = touchHandler();
+        var hit, adapter = directAdapter();
         try {
-            if (th && th.findTarget) return th.findTarget(x, y);
+            if (th && th.findTarget) hit = th.findTarget(x, y);
         } catch (e) {}
         var stage = getStage();
         try {
-            if (stage.$hitTest) return stage.$hitTest(x, y) || stage;
+            if (!hit && stage.$hitTest) hit = stage.$hitTest(x, y) || stage;
         } catch (e) {}
-        return null;
+        // 让游戏决定 HUD、场景内平面和 3D 对象的遮挡与拾取优先级。
+        if (adapter && typeof adapter.hitTest === "function") return adapter.hitTest(x, y, hit);
+        return hit || null;
     }
 
     // 命中 h 是否等价于点到了 target：目标自身、其子节点或其祖先（点击常由父容器接管）
     function reaches(target, h) {
+        if (directAdapter() && h && h === getStage() && worldPlane(target)) return false;
         return !!(target && h && (isSelfOrAncestor(target, h) || isSelfOrAncestor(h, target)));
     }
 
@@ -3747,6 +3790,7 @@
             };
             if (eg && eg.Capabilities) info.engineVersion = eg.Capabilities.engineVersion || null;
             if (eg && eg.Capabilities) info.renderMode = eg.Capabilities.renderMode || null;
+            if (directAdapter()) info.e3a = window.__egretInspectorE3A?.stats();
             if (stage) {
                 info.stageWidth = stage.stageWidth;
                 info.stageHeight = stage.stageHeight;
@@ -5040,6 +5084,7 @@
                 stats.egret = { displayObjects: total, visibleObjects: visible,
                     interactionOwners: listenerOwners, interactionListeners: interactionListeners };
             } else stats.egret = null;
+            if (directAdapter()) stats.e3a = window.__egretInspectorE3A?.stats();
             stats.inspectorCache = { entries: hashCache.size, limit: HASH_CACHE_LIMIT, weakReferences: weakHashCache };
             stats.agentLifecycle = { requiresReload: requiresReload, pendingSleeps: pendingSleeps.size,
                 errorHooks: errorHooks.status(), previousDisposal: previousDisposal };

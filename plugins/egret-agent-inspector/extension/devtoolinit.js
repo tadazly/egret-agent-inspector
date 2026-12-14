@@ -1,5 +1,9 @@
 // The function below is executed in the context of the inspected page.
 var page_getProperties = function () {
+    if (window.e3a?.mode === "direct") {
+        return { stage: window.e3a.screenCanvas?.root || window.egret?.lifecycle?.stage,
+            e3a: window.__egretInspectorE3A?.stats(), views: window.e3a.getActiveViews?.() };
+    }
     var data = window.egret && window.egret.MainContext ? window.egret.MainContext.instance : {};
     var props = Object.getOwnPropertyNames(data);
     var copy = { __proto__: null };

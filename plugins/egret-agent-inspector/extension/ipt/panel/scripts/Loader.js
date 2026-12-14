@@ -1171,14 +1171,14 @@ var egret;
                 }, true);
                 $.contextMenu({
                     selector: ".display-object",
-                    build: function () {
+                    build: function (trigger) {
                         // 位置缩放编辑依赖游戏项目提供的 AxesHelper，页面中没有时不显示
                         var items = {
                             store: {
                                 name: "存储为全局变量"
                             }
                         };
-                        if (e.features && e.features.axesHelper) items.axesHelper = {
+                        if (e.features && e.features.axesHelper && !trigger.data("isThree")) items.axesHelper = {
                             name: "位置缩放编辑"
                         };
                         return {
@@ -1268,7 +1268,12 @@ var egret;
                 });
                 var s = $(o);
                 var h = s.find(".toggle");
+                var label = s.find(".node")[0];
+                label.title = label.textContent;
+                h.attr("aria-label", "显示或隐藏 " + label.title);
+                h.on("dblclick", function (event) { event.stopPropagation() });
                 s.data("hashCode", t.rawHash);
+                s.data("isThree", !!t.isThree);
                 h.prop("checked", !!t.visible);
                 if (t.visible == false) {
                     s.addClass("invisible")
@@ -1276,6 +1281,19 @@ var egret;
                 h.click(function (e) {
                     e.stopPropagation();
                     var n = h.is(":checked");
+                    if (t.isThree) {
+                        r.mainPanel.port.post({
+                            name: "applyChange",
+                            hash: t.rawHash,
+                            expression: "['visible']",
+                            value: n
+                        }, null, function (reply) {
+                            if (reply.success) t.visible = reply.result;
+                            h.prop("checked", t.visible);
+                            s.toggleClass("invisible", !t.visible)
+                        });
+                        return
+                    }
                     t.visible = n;
                     r.mainPanel.port.post({
                         name: "applyChange",
@@ -1292,14 +1310,15 @@ var egret;
                 var l = s.find(".icon");
                 var p = s.find(".parent");
                 s.find(".children").remove();
-                p.css("padding-left", n + "em");
+                p[0].style.paddingLeft = "min(" + n + "em, 40%)";
                 if (t.selected) p.addClass("selected");
                 var d = function () {
-                    if (t._children.length == 0 && t.hasChildren) {
+                    if (t.hasChildren && (!t._children.length || !t.show && (t.isThree || t.threeAnchor))) {
                         r.port.post({
                             name: "expandTree",
                             hashCode: t.rawHash
                         }, null, function (n) {
+                            if (n.stale) return;
                             e.TreeNode.clone(n, false, t);
                             t.show = true;
                             t.updateIcon();
@@ -1342,7 +1361,7 @@ var egret;
                     i = '<span class="memberName">' + t(r) + "</span>"
                 }
                 if (i) i += '<span class="nameSeparator"> : </span>';
-                return i + t(e.name)
+                return (e.threeAnchor ? '<span class="bindId">[3D]</span> ' : "") + i + t(e.name)
             };
             n.prototype.queueGameHover = function (e) {
                 var t = this;
@@ -1818,12 +1837,16 @@ var egret;
                     n.profilePanel.init();
                     n.sendOptions()
                 };
+                var preferredTreeWidth = $(".left").width();
                 this.changeLayout = function (e) {
-                    var t = $(".left").width();
-                    var n = $(window).width();
-                    t += e;
-                    t = Math.max(t, 310);
-                    var r = n - $(".handle-v").outerWidth() - t;
+                    // 面板停靠或拖窄后，两列都要留在窗口内。恢复宽度时保留用户原来的分栏。
+                    var n = Math.max(0, $(window).width() - $(".handle-v").outerWidth());
+                    var min = Math.min(210, Math.floor(n / 2));
+                    var max = n - Math.min(160, Math.floor(n / 3));
+                    var requested = e ? $(".left").width() + e : preferredTreeWidth;
+                    var t = Math.min(max, Math.max(min, requested));
+                    if (e) preferredTreeWidth = t;
+                    var r = n - t;
                     $(".left").width(t);
                     $(".right").width(r);
                     $("#props .header").width(r);
@@ -1870,6 +1893,11 @@ var egret;
                 })
             };
             n.prototype.showGameSelection = function (e, t, n) {
+                var model = egret.devtool.TreeNode.getByHash(e);
+                if (model?.isThree && t?.__egretTreeFlat) {
+                    var prop = t.nodes.find(entry => entry.data.name === "visible");
+                    if (prop) model.visible = String(prop.data.value) === "true"
+                }
                 this.treePanel.showGameSelection(e, n);
                 this.propsPanel.showGameSelection(e, t)
             };

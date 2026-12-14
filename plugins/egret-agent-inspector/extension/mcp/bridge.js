@@ -1,6 +1,6 @@
 // Egret Agent Inspector MCP 桥接：运行在扩展 service worker 中，作为 WebSocket 客户端连接本机 MCP server，
 // 把 MCP 工具请求转发到目标标签页（在页面 MAIN world 中执行 mcp/pageAgent.js）。
-const AGENT_VERSION = "1.7.68";
+const AGENT_VERSION = "1.7.69";
 const AGENT_FILE = "mcp/pageAgent.js";
 const BASE_PORT = 17800;
 // Codex 会为并行任务分别启动 MCP 进程；预留足够端口，避免多个任务同时使用插件时耗尽 bridge。
@@ -145,7 +145,9 @@ async function probeFrames(tabId, timeoutMs = 2500) {
         func: () => {
             const el = document.querySelector(".egret-player");
             const eg = window.egret;
-            return !!(el && el["egret-player"] || eg && eg.MainContext && eg.MainContext.instance && eg.MainContext.instance.stage || window.lark_stages && window.lark_stages.length);
+            const adapter = window.e3a;
+            return !!(adapter?.mode === "direct" && adapter.screenCanvas?.root ||
+                el && el["egret-player"] || eg?.lifecycle?.stage || eg?.MainContext?.instance?.stage || window.lark_stages?.length);
         }
     });
     let results;
@@ -285,7 +287,7 @@ async function runInPage(tabId, frameId, method, params) {
     const invoke = async () => {
         let result = await exec();
         if (result?.needInject) {
-            await chrome.scripting.executeScript({ target, world: "MAIN", files: [AGENT_FILE] });
+            await chrome.scripting.executeScript({ target, world: "MAIN", files: ["mcp/e3a.js", AGENT_FILE] });
             result = await exec();
         }
         return result;

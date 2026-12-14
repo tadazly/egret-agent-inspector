@@ -79,6 +79,22 @@ Agent 可以在后台页签中读动作表、点击和截图。扩展通过 Chro
 
 任务页签收尾使用 `egret_close_tab`，显式传入本次 `egret_list_tabs` 或 `egret_navigate` 返回的 `tabId` 和 `connectionId`。连接重建后须重新列出并核对页签身份；不同浏览器相同的 `tabId` 通过连接区分。只有回执 `ok=true`、`verified=true`、`absent=true`、`serverVerified=true` 才确认关闭，`status=alreadyAbsent` 表示目标原已不存在。关闭窗口最后一页会留下 `about:blank`，回执包含 `keptOpenTabId`。确认失败或断连按未确认处理，不再尝试 `window.close()` 及其变体。
 
+## e3a 直绘模式
+
+页面通过 `window.e3a` 暴露直绘适配器后，Inspector 自动读取主画布和当前视图。无需安装 Three.js 或另开渲染器。
+
+- `egret_find` 返回场景内 UI 的投影坐标。用 `screenRect` 裁剪截图，用 `e3a.rootHash` 查询所在平面的显示树。独立平面根节点列在舞台下，已挂载的对象保留原来的父子关系。
+- `egret_observe`、`egret_act` 和 DevTools 高亮会随相机更新位置。点击沿用游戏触摸逻辑，场景遮挡与拾取由适配器的 `hitTest` 和项目的 `pick` 决定。画布仅提供绘制而没有接入事件时，Inspector 不代替游戏派发场景点击。
+- `egret_runtime_stats` 中的 `e3a` 包含 Three 版本、舞台 UI 批次、活跃视图数、场景内画布数、纹理和几何体数量。最多列出 20 个画布的关联信息。同一显示树同时绘制多份时，按最后枚举到的可见平面定位。
+
+### 展开和隐藏 Three 模型
+
+在 DevTools 的 Egret 面板中找到带 `[3D]` 标记的锚点（如 `eui.Group` 或 `eui.Image`）。锚点优先显示原有的 `name`，为空时显示 `qaName`。展开其下的 `THREE.Scene`，逐层查看 `THREE.Group`、`THREE.Mesh` 等真实场景对象。无名模型用 `#编号` 标识。单击模型查看位置、旋转、缩放、材质等属性，右键“存储为全局变量”可在控制台访问真实对象。
+
+取消模型行的勾选会将该对象的 `visible` 设为 `false`，重新勾选即可恢复。隐藏父级时子项仍可展开，子项的勾选状态保持不变。若游戏逻辑也在修改可见性，以游戏当前状态为准。场景更换后面板会刷新，同一场景内增删模型后可收起再展开父级或点击刷新。
+
+面板每次展开仅读取一层。监测切换时复用面板已有的帧率消息，未打开面板时不增加逐帧监听。支持 `getCanvases()` 的运行时直接列出 UI 平面，旧版回退到遍历当前可见场景。
+
 ## DevTools 面板
 
 在 DevTools 的“Egret”面板中查看显示对象树、修改属性和高亮对象；Egret 2.4 及以上版本查看划过对象时需按住鼠标左键移动。勾选“显示id”后，列表以 `id ( name ) : 类名` 格式显示组件绑定的 id（黄色）。

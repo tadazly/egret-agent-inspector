@@ -748,7 +748,7 @@ MATCH_PROPS = {
 }
 FIELDS_PROP = {"type": "array", "items": {"type": "string"},
                "description": "只返回这些字段以节省上下文，如 [\"hash\",\"qaName\",\"text\",\"center\"]；"
-                              "可选 hash/className/id/name/qaName/text/source/visible/onStageVisible/touchable/enabled/selected/currentState/center/stageRect/screenRect/path"}
+                              "可选 hash/className/id/name/qaName/text/source/visible/onStageVisible/touchable/enabled/selected/currentState/center/stageRect/screenRect/path/e3a"}
 TARGET_PROPS = dict(MATCH_PROPS)
 TARGET_PROPS["index"] = {"type": "integer", "description": "按查询条件匹配到多个对象时取第几个，默认 0"}
 WAIT_CONDITION_PROPS = dict(MATCH_PROPS,
@@ -790,7 +790,7 @@ TOOLS = {
         "获取页面中 Egret 引擎状态：引擎版本、舞台尺寸、canvas 在页面中的位置、显示对象数量等。",
         obj({}), "page", "status"),
     "egret_runtime_stats": (
-        "采集轻量运行态指标：Chromium JS heap（可用时）、Egret 显示对象与交互监听数量。"
+        "采集 Chromium JS heap（可用时）、Egret 显示对象与交互监听数量。e3a 直绘模式还返回 Three 版本、视图、画布和 GPU 资源计数。"
         "用于同一稳定检查点的多次对比；单次升高不能证明内存泄漏。",
         obj({}), "page", "runtimeStats"),
     "egret_get_tree": (
@@ -803,7 +803,7 @@ TOOLS = {
              "fields": FIELDS_PROP}),
         "page", "getTree"),
     "egret_find": (
-        "按 id / qaName / name / className / text / source / hash 查找显示对象，返回 qaName、路径、可见性、可点击性及舞台/屏幕坐标。",
+        "按 id / qaName / name / className / text / source / hash 查找显示对象，返回 qaName、路径、可见性、可点击性及舞台/屏幕坐标。场景内的 EgretCanvas 返回相机投影坐标和 e3a 归属。",
         obj(dict(MATCH_PROPS, limit={"type": "integer", "description": "最多返回条数，默认 20"},
                  props={"type": "array", "items": {"type": "string"}, "description": "额外读取的属性名，附在每条结果的 props 中"},
                  fields=FIELDS_PROP)),
